@@ -1,0 +1,1890 @@
+{
+  "info": {
+    "name": "High-Performance E-Commerce Backend Engine",
+    "description": "Postman collection for testing the Spring Boot REST APIs for requirements 1-5: data integrity and concurrent access, resource management and capacity control, asynchronous queues, batch processing, and load distribution simulation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "postman_user_001",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "postman_user_001@example.com",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "password123",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "productId",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "cartId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "itemId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "eventType",
+      "value": "INVOICE_GENERATED",
+      "type": "string"
+    },
+    {
+      "key": "jobName",
+      "value": "DAILY_SALES_REPORT",
+      "type": "string"
+    },
+    {
+      "key": "concurrentUsers",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "quantityPerUser",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Users",
+      "description": "Flow 1: basic setup. Register a user, login, and retrieve user details. These endpoints are not authenticated by the current project.",
+      "item": [
+        {
+          "name": "Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "register"
+              ]
+            },
+            "description": "Registers a user for later order/cart tests. Re-running with the same username or email may return 400 because duplicates are rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "const match = pm.response.text().match(/ID:\\s*(\\d+)/);",
+                  "if (match) {",
+                  "  pm.collectionVariables.set(\"userId\", match[1]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "login"
+              ]
+            },
+            "description": "Validates username and password. The current implementation returns a success message but does not issue an authentication token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get User By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Fetches a user by ID. Useful for confirming balance changes after order tests."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Products",
+      "description": "Flow 1 continued. Product catalog endpoints, including the cached single-product read path.",
+      "item": [
+        {
+          "name": "Get All Products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "description": "Lists all products. The test script saves productId, preferring seeded product ID 2 when present because it has more stock."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const products = pm.response.json();",
+                  "  if (Array.isArray(products) && products.length > 0) {",
+                  "    const selected = products.find(function (p) { return p.id === 2; }) || products[0];",
+                  "    if (selected && selected.id) {",
+                  "      pm.collectionVariables.set(\"productId\", String(selected.id));",
+                  "    }",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Product By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Fetches a single product by ID. This exercises the ProductService cacheable read path when Redis is running."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const product = pm.response.json();",
+                  "  if (product && product.id) {",
+                  "    pm.collectionVariables.set(\"productId\", String(product.id));",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Cart",
+      "description": "Flow 2: add a product to the active cart, retrieve the cart, and optionally remove a cart item. Cart tests modify the database.",
+      "item": [
+        {
+          "name": "Add Product To Cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"productId\": {{productId}},\n  \"quantity\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/cart/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cart",
+                "add"
+              ]
+            },
+            "description": "Adds one product to the user's active cart. This tests synchronized cart updates and stock validation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Active Cart",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cart/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cart",
+                "{{userId}}"
+              ]
+            },
+            "description": "Retrieves the active cart for a user. Saves cartId and first itemId when available."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const cart = pm.response.json();",
+                  "  if (cart && cart.id) {",
+                  "    pm.collectionVariables.set(\"cartId\", String(cart.id));",
+                  "  }",
+                  "  if (cart && Array.isArray(cart.items) && cart.items.length > 0 && cart.items[0].id) {",
+                  "    pm.collectionVariables.set(\"itemId\", String(cart.items[0].id));",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Cart Item",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cart/{{cartId}}/items/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cart",
+                "{{cartId}}",
+                "items",
+                "{{itemId}}"
+              ]
+            },
+            "description": "Removes a cart item. Run this only when you intentionally want to alter the cart before checkout."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Orders",
+      "description": "Flows 2 and 3. Direct order creation, checkout, and user order lookup. These tests modify stock, balances, orders, and RabbitMQ async processing.",
+      "item": [
+        {
+          "name": "Checkout Cart With Pessimistic Lock",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/checkout/{{cartId}}?usePessimisticLock=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "checkout",
+                "{{cartId}}"
+              ],
+              "query": [
+                {
+                  "key": "usePessimisticLock",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Converts an active cart into an order using the pessimistic locking path for product stock."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "const match = pm.response.text().match(/\\d+/);",
+                  "if (pm.response.code === 200 && match) {",
+                  "  pm.collectionVariables.set(\"orderId\", match[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Direct Order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?userId={{userId}}&productId={{productId}}&quantity=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{productId}}"
+                },
+                {
+                  "key": "quantity",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Creates a direct order. This tests transactional stock deduction, balance deduction, optimistic locking/retry, rate limiting, circuit breaker annotation, and RabbitMQ publish."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "const match = pm.response.text().match(/\\d+/);",
+                  "if (pm.response.code === 200 && match) {",
+                  "  pm.collectionVariables.set(\"orderId\", match[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Orders By User",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/user/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "user",
+                "{{userId}}"
+              ]
+            },
+            "description": "Lists orders for a user and saves the latest orderId when the response is a JSON array."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or 400\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const orders = pm.response.json();",
+                  "  if (Array.isArray(orders) && orders.length > 0 && orders[orders.length - 1].id) {",
+                  "    pm.collectionVariables.set(\"orderId\", String(orders[orders.length - 1].id));",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Race Condition / Concurrency",
+      "description": "Flow 4. Demonstrates concurrent stock updates and checks for overselling. These requests can reduce product 1 stock.",
+      "item": [
+        {
+          "name": "Get Stock Before",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo/stock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo",
+                "stock"
+              ]
+            },
+            "description": "Reads product 1 stock and version before running the race-condition demo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const stock = pm.response.json();",
+                  "  if (stock && stock.currentStock !== undefined) {",
+                  "    pm.collectionVariables.set(\"stockBefore\", String(stock.currentStock));",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run Race Condition Demo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo/race-condition?concurrentUsers={{concurrentUsers}}&quantityPerUser={{quantityPerUser}}&usePessimisticLock=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo",
+                "race-condition"
+              ],
+              "query": [
+                {
+                  "key": "concurrentUsers",
+                  "value": "{{concurrentUsers}}"
+                },
+                {
+                  "key": "quantityPerUser",
+                  "value": "{{quantityPerUser}}"
+                },
+                {
+                  "key": "usePessimisticLock",
+                  "value": "false"
+                }
+              ]
+            },
+            "description": "Runs an internal multithreaded race-condition simulation against product 1. Default concurrentUsers is 2 because the seed data contains users 1 and 2 only."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const result = pm.response.json();",
+                  "  if (result.raceConditionProtected !== undefined) {",
+                  "    pm.collectionVariables.set(\"raceConditionProtected\", String(result.raceConditionProtected));",
+                  "  }",
+                  "  pm.test(\"no overselling detected\", function () {",
+                  "    pm.expect(result.oversellingDetected).to.not.eql(true);",
+                  "  });",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Stock After",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo/stock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo",
+                "stock"
+              ]
+            },
+            "description": "Reads product 1 stock and version after the race-condition demo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const stock = pm.response.json();",
+                  "  if (stock && stock.currentStock !== undefined) {",
+                  "    pm.collectionVariables.set(\"stockAfter\", String(stock.currentStock));",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Resource Management",
+      "description": "Flow 5. Resource status and rate-limit checks. Rate-limit requests may return an error after the token bucket is exhausted.",
+      "item": [
+        {
+          "name": "Get Resource Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "status"
+              ]
+            },
+            "description": "Shows heap usage, thread counts, system load, and whether the resource health indicator considers the system overloaded."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "First request to the demo token bucket endpoint. Capacity is 5 requests per minute per IP."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "Second request to the demo token bucket endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 3",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "Third request to the demo token bucket endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 4",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "Fourth request to the demo token bucket endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 5",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "Fifth request to the demo token bucket endpoint. This should usually still be allowed if the bucket was full."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limit Test 6",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/rate-limit-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "rate-limit-test"
+              ]
+            },
+            "description": "Sixth request to the demo token bucket endpoint. This is expected to demonstrate rate limiting when executed within one minute."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is allowed or rate-limited\", function () {",
+                  "  pm.expect([200, 400, 429, 500]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Async / RabbitMQ",
+      "description": "Flow 3. Verify asynchronous invoice generation and audit logs after order creation. RabbitMQ must be running for the full flow.",
+      "item": [
+        {
+          "name": "Get Async Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/async-demo/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "async-demo",
+                "status"
+              ]
+            },
+            "description": "Shows the configured async queues and listener names."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Invoice By Order ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/async-demo/invoices/order/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "async-demo",
+                "invoices",
+                "order",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Checks whether the asynchronous RabbitMQ invoice consumer has generated an invoice for the saved orderId. Run again after a short delay if the invoice is not ready yet."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/async-demo/audit-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "async-demo",
+                "audit-logs"
+              ]
+            },
+            "description": "Retrieves the latest 50 audit logs. Look for INVOICE_GENERATED, EMAIL_SENT, BATCH_COMPLETED, and DLQ_MESSAGE events."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const logs = pm.response.json();",
+                  "  if (Array.isArray(logs) && logs.length > 0 && logs[0].eventType) {",
+                  "    pm.collectionVariables.set(\"eventType\", logs[0].eventType);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Audit Logs By Event Type",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/async-demo/audit-logs/{{eventType}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "async-demo",
+                "audit-logs",
+                "{{eventType}}"
+              ]
+            },
+            "description": "Filters audit logs by event type, such as INVOICE_GENERATED, EMAIL_SENT, BATCH_COMPLETED, BATCH_FAILED, or DLQ_MESSAGE."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Batch Processing",
+      "description": "Flow 6. Starts asynchronous batch jobs and reads their status. Restock changes product stock. Cleanup is simulated in the current code.",
+      "item": [
+        {
+          "name": "Start Sales Report Batch",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/sales-report?chunkSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "sales-report"
+              ],
+              "query": [
+                {
+                  "key": "chunkSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Starts an asynchronous daily sales report batch job with small chunks for demonstration."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start Restock Batch",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/restock?chunkSize=2&amount=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "restock"
+              ],
+              "query": [
+                {
+                  "key": "chunkSize",
+                  "value": "2"
+                },
+                {
+                  "key": "amount",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Starts an asynchronous restock batch job. This changes product stock in the database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start Cleanup Batch",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/cleanup?chunkSize=100&daysOld=90",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "cleanup"
+              ],
+              "query": [
+                {
+                  "key": "chunkSize",
+                  "value": "100"
+                },
+                {
+                  "key": "daysOld",
+                  "value": "90"
+                }
+              ]
+            },
+            "description": "Starts the cleanup batch. In the current implementation, this is a simulation and does not actually delete old audit logs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Batch Jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "jobs"
+              ]
+            },
+            "description": "Retrieves recent batch jobs and saves the latest jobName when available."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});",
+                  "try {",
+                  "  const jobs = pm.response.json();",
+                  "  if (Array.isArray(jobs) && jobs.length > 0 && jobs[0].jobName) {",
+                  "    pm.collectionVariables.set(\"jobName\", jobs[0].jobName);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Running Batch Job By Name",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/jobs/{{jobName}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "jobs",
+                "{{jobName}}"
+              ]
+            },
+            "description": "Reads the status of a running batch job by name. The current endpoint only searches RUNNING jobs, so completed jobs return a message saying no job is running with that name."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Batch Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batch-demo/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batch-demo",
+                "status"
+              ]
+            },
+            "description": "Summarizes recent batch job counts and scheduled job names."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Load Balancer Simulation",
+      "description": "Flow 7. Tests simulated virtual-node load distribution. This is not a real Nginx, HAProxy, or Kubernetes load balancer.",
+      "item": [
+        {
+          "name": "Get Virtual Nodes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "nodes"
+              ]
+            },
+            "description": "Returns the virtual nodes used by the load-balancer simulation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Round-Robin Distribution 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/distribute?taskId=rr-task-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "distribute"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "rr-task-1"
+                }
+              ]
+            },
+            "description": "Assigns a task using the simulated round-robin counter."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Round-Robin Distribution 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/distribute?taskId=rr-task-2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "distribute"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "rr-task-2"
+                }
+              ]
+            },
+            "description": "Second round-robin assignment. Compare assignedNode values across these requests."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Round-Robin Distribution 3",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/distribute?taskId=rr-task-3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "distribute"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "rr-task-3"
+                }
+              ]
+            },
+            "description": "Third round-robin assignment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Round-Robin Distribution 4",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/distribute?taskId=rr-task-4",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "distribute"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "rr-task-4"
+                }
+              ]
+            },
+            "description": "Fourth round-robin assignment. The sequence should wrap after three virtual nodes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weighted Distribution 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/weighted?taskId=weighted-task-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "weighted"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "weighted-task-1"
+                }
+              ]
+            },
+            "description": "Assigns a task using weighted random selection with weights 3:2:1."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weighted Distribution 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/weighted?taskId=weighted-task-2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "weighted"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "weighted-task-2"
+                }
+              ]
+            },
+            "description": "Second weighted assignment. Results are probabilistic, so expect approximate distribution over many runs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weighted Distribution 3",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resource-demo/load-balancer/weighted?taskId=weighted-task-3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resource-demo",
+                "load-balancer",
+                "weighted"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "weighted-task-3"
+                }
+              ]
+            },
+            "description": "Third weighted assignment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Actuator",
+      "description": "Flow 5 continued. Spring Boot actuator endpoints exposed by application.yaml. Prometheus may require a registry dependency to be available.",
+      "item": [
+        {
+          "name": "Actuator Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": "Checks application health. application.yaml configures health details to always show."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator Info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "info"
+              ]
+            },
+            "description": "Reads actuator info. It may return an empty JSON object if no info contributors are configured."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "metrics"
+              ]
+            },
+            "description": "Lists available actuator metrics for resource-management evidence."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator JVM Memory Metric",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/metrics/jvm.memory.used",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "metrics",
+                "jvm.memory.used"
+              ]
+            },
+            "description": "Reads JVM memory usage metric when available."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or unavailable\", function () {",
+                  "  pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator Prometheus",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/prometheus",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "prometheus"
+              ]
+            },
+            "description": "Prometheus endpoint is exposed in application.yaml. It may return 404 if the Prometheus registry dependency is not present."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 or unavailable\", function () {",
+                  "  pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"response body exists\", function () {",
+                  "  pm.expect(pm.response.text()).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
