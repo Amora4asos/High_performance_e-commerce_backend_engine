@@ -11,11 +11,6 @@ import java.lang.management.MemoryUsage;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * خدمة فحص صحة الموارد (Resource Health Check).
- * تُستخدم من قبل ResourceDemoController لتوفير معلومات الصحة.
- * يمكن ربطها لاحقاً بـ Actuator عند توفر المكتبة.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j

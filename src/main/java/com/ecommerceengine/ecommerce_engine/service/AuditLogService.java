@@ -10,11 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/**
- * خدمة سجل التدقيق (Audit Log).
- * تُسجل جميع الأحداث المهمة في النظام بشكل غير متزامن (Async).
- * جزء أساسي من NFR3 لتتبع ما يحدث خارج المسار الرئيسي.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j

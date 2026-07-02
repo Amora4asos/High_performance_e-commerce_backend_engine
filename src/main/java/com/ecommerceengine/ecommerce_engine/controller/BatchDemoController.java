@@ -11,9 +11,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Controller للعرض التوضيحي (Demo) لمعالجة البيانات على دفعات (NFR4).
- */
 @RestController
 @RequestMapping("/api/batch-demo")
 @RequiredArgsConstructor
@@ -22,9 +19,7 @@ public class BatchDemoController {
 
     private final BatchProcessingService batchProcessingService;
 
-    /**
-     * تشغيل تقرير المبيعات اليومية (Manual Trigger)
-     */
+
     @PostMapping("/sales-report")
     public ResponseEntity<?> runSalesReport(
             @RequestParam(defaultValue = "100") int chunkSize) {
@@ -37,9 +32,7 @@ public class BatchDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * تشغيل إعادة شحن المخزون على دفعات (Manual Trigger)
-     */
+
     @PostMapping("/restock")
     public ResponseEntity<?> runRestockBatch(
             @RequestParam(defaultValue = "50") int chunkSize,
@@ -53,9 +46,7 @@ public class BatchDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * تشغيل تنظيف البيانات القديمة (Manual Trigger)
-     */
+
     @PostMapping("/cleanup")
     public ResponseEntity<?> runCleanup(
             @RequestParam(defaultValue = "500") int chunkSize,
@@ -68,18 +59,14 @@ public class BatchDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * عرض آخر المهام المنفذة
-     */
+
     @GetMapping("/jobs")
     public ResponseEntity<?> getBatchJobs() {
         List<BatchJob> jobs = batchProcessingService.getRecentBatchJobs();
         return ResponseEntity.ok(jobs);
     }
 
-    /**
-     * عرض حالة مهمة دفعات بالتفصيل
-     */
+
     @GetMapping("/jobs/{jobName}")
     public ResponseEntity<?> getBatchJobStatus(@PathVariable String jobName) {
         var jobOpt = batchProcessingService.getRunningJob(jobName);
@@ -100,9 +87,7 @@ public class BatchDemoController {
         return ResponseEntity.ok(Map.of("message", "لا توجد مهمة قيد التشغيل بهذا الاسم"));
     }
 
-    /**
-     * عرض ملخص حالة الدفعات
-     */
+
     @GetMapping("/status")
     public ResponseEntity<?> getBatchStatus() {
         List<BatchJob> jobs = batchProcessingService.getRecentBatchJobs();

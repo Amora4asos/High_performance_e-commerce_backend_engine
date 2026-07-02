@@ -8,10 +8,6 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-/**
- * كيان مهمة الدفعات (Batch Job) - يتتبع حالة معالجة البيانات على دفعات.
- * يُستخدم في NFR4 لتتبع تقدم المهام الثقيلة.
- */
 @Entity
 @Table(name = "batch_jobs")
 @Data
@@ -21,18 +17,18 @@ import java.time.LocalDateTime;
 public class BatchJob extends BaseEntity {
 
     @Column(nullable = false, unique = true)
-    private String jobName; // اسم المهمة: DAILY_SALES_REPORT, RESTOCK_PRODUCTS, CLEANUP_OLD_DATA
+    private String jobName; 
 
     @Enumerated(EnumType.STRING)
     private JobStatus status;
 
-    private Integer totalItems; // إجمالي العناصر المراد معالجتها
+    private Integer totalItems; 
 
-    private Integer processedItems; // عدد العناصر التي تم معالجتها
+    private Integer processedItems; 
 
-    private Integer failedItems; // عدد العناصر الفاشلة
+    private Integer failedItems; 
 
-    private Integer chunkSize; // حجم الدفعة (Chunk)
+    private Integer chunkSize; 
 
     private LocalDateTime startedAt;
 
@@ -40,23 +36,21 @@ public class BatchJob extends BaseEntity {
 
     @Lob
     @Column(columnDefinition = "TEXT")
-    private String resultSummary; // ملخص النتائج
+    private String resultSummary; 
 
     @Lob
     @Column(columnDefinition = "TEXT")
-    private String errorDetails; // تفاصيل الأخطاء
+    private String errorDetails; 
 
     public enum JobStatus {
-        PENDING,    // في الانتظار
-        RUNNING,    // قيد التنفيذ
-        COMPLETED,  // تم بنجاح
-        FAILED,     // فشلت
-        CANCELLED   // تم إلغاؤها
+        PENDING,    
+        RUNNING,    
+        COMPLETED,  
+        FAILED,     
+        CANCELLED   
     }
 
-    /**
-     * نسبة الإنجاز (0-100)
-     */
+
     public int getProgressPercent() {
         if (totalItems == null || totalItems == 0) return 0;
         int processed = processedItems != null ? processedItems : 0;

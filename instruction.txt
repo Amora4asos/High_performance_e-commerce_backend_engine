@@ -1,0 +1,327 @@
+================================================================
+  High-Performance E-Commerce Backend Engine
+  دليل التشغيل الكامل (Setup & Run Instructions)
+  الفصل الدراسي 2026 - مادة البرمجة المتوازية
+================================================================
+
+
+==========================================
+  1) المتطلبات الأساسية (Prerequisites)
+==========================================
+
+قبل البدء، تأكد من تثبيت الأدوات التالية على جهازك:
+
+  ✓ Java 17 أو أعلى
+      تحقق:  java -version
+
+  ✓ Maven 3.8+  (اختياري - المشروع يأتي مع Maven Wrapper)
+      تحقق:  mvn -version
+
+  ✓ Docker Desktop  (لتشغيل PostgreSQL + Redis + RabbitMQ)
+      تحقق:  docker --version
+      تحقق:  docker compose version
+
+  ✓ Git
+      تحقق:  git --version
+
+  ✓ Postman أو أي REST Client  (للاختبار)
+      أو استخدم المتصفح على Swagger: http://localhost:8080/swagger-ui.html
+
+
+==========================================
+  2) استنساخ المشروع (Clone)
+==========================================
+
+  cd "C:\Users\ROG\Desktop"
+  git clone <repository-url> ecommerce_engine
+  cd ecommerce_engine
+
+
+==========================================
+  3) تشغيل البنية التحتية (Docker)
+==========================================
+
+المشروع يحتاج 3 خدمات تعمل: PostgreSQL + Redis + RabbitMQ
+
+  docker compose up -d
+
+  للتحقق من تشغيل الحاويات:
+  docker ps
+
+  المفترض أن تشاهد:
+  - ecommerce-postgres    (port 5432)
+  - ecommerce-redis       (port 6379)
+  - ecommerce-rabbitmq    (ports 5672, 15672)
+
+  لإيقاف الخدمات لاحقاً:
+  docker compose down
+
+
+==========================================
+  4) تشغيل التطبيق (Spring Boot)
+==========================================
+
+  الطريقة الأولى - Maven Wrapper (الأسهل):
+  -----------------------------------------
+  cd "C:\Users\ROG\Desktop\ecommerce_engine"
+  .\mvnw.cmd clean install -DskipTests
+  .\mvnw.cmd spring-boot:run
+
+  أو على Linux/Mac:
+  ./mvnw clean install -DskipTests
+  ./mvnw spring-boot:run
+
+  الطريقة الثانية - تشغيل الـ JAR:
+  ----------------------------------
+  .\mvnw.cmd clean package -DskipTests
+  java -jar target\ecommerce_engine-0.0.1-SNAPSHOT.jar
+
+  الطريقة الثالثة - من IntelliJ IDEA:
+  ------------------------------------
+  1. افتح المشروع في IntelliJ
+  2. انتظر حتى ينتهي تحميل Maven Dependencies
+  3. شغّل EcommerceEngineApplication.java (الزر الأخضر ▶)
+
+
+==========================================
+  5) التحقق من نجاح التشغيل
+==========================================
+
+في الـ Console يجب أن ترى:
+
+  ✅ Started EcommerceEngineApplication in X.XX seconds
+  ✅ Tomcat started on port 8080
+  ✅ HikariPool-1 - Start completed.
+
+ثم اختبر:
+
+  curl http://localhost:8080/actuator/health
+
+  المفروض تحصل على:
+  {"status":"UP"}
+
+
+==========================================
+  6) روابط مهمة (URLs)
+==========================================
+
+  التطبيق:              http://localhost:8080
+  Swagger UI:           http://localhost:8080/swagger-ui.html
+  Actuator Health:      http://localhost:8080/actuator/health
+  Actuator Metrics:     http://localhost:8080/actuator/metrics
+  Actuator Prometheus:  http://localhost:8080/actuator/prometheus
+
+  PostgreSQL:           localhost:5432  (user: admin / pass: admin123 / db: ecommerce_db)
+  Redis:                localhost:6379
+  RabbitMQ Management:  http://localhost:15672  (user: guest / pass: guest)
+
+
+==========================================
+  7) اختبار سريع (Quick Test)
+==========================================
+
+  الخطوة 1: إنشاء مستخدم
+  ------------------------
+  curl -X POST http://localhost:8080/api/users/register ^
+    -H "Content-Type: application/json" ^
+    -d "{\"username\":\"ahmed\",\"email\":\"ahmed@test.com\",\"password\":\"pass123\",\"balance\":1000}"
+
+  الخطوة 2: جلب منتج (مع Cache)
+  -------------------------------
+  curl http://localhost:8080/api/products/1
+
+  الخطوة 3: إضافة للسلة
+  ----------------------
+  curl -X POST http://localhost:8080/api/cart/add ^
+    -H "Content-Type: application/json" ^
+    -d "{\"userId\":1,\"productId\":1,\"quantity\":2}"
+
+  الخطوة 4: إنشاء طلب
+  --------------------
+  curl -X POST "http://localhost:8080/api/orders?userId=1&productId=1&quantity=2"
+
+  الخطوة 5: اختبار Race Condition (100 مستخدم متزامن)
+  ------------------------------------------------------
+  curl "http://localhost:8080/api/demo/race-condition?concurrentUsers=100&quantityPerUser=1"
+
+  الخطوة 6: اختبار Distributed Lock (Cache Stampede)
+  -----------------------------------------------------
+  curl "http://localhost:8080/api/distributed-lock-demo/cache-stampede/1?concurrentUsers=100"
+
+
+==========================================
+  8) Endpoints الكاملة للاختبار
+==========================================
+
+  المستخدمين (FR1):
+    POST   /api/users/register
+    POST   /api/users/login
+
+  المنتجات (FR2):
+    GET    /api/products
+    GET    /api/products/{id}              [Redis Cache]
+    GET    /api/products/popular           [Redis Cache]
+    GET    /api/products/low-stock
+
+  السلة (FR3):
+    POST   /api/cart/add
+    GET    /api/cart/{userId}
+    DELETE /api/cart/{cartId}/items/{itemId}
+
+  الطلبات (FR4):
+    POST   /api/orders?userId=&productId=&quantity=
+    POST   /api/orders/checkout/{cartId}
+    GET    /api/orders/user/{userId}
+
+  NFR1: Race Condition Demo
+    GET    /api/demo/race-condition?concurrentUsers=N
+    GET    /api/demo/stock
+
+  NFR2: Resource Management
+    GET    /api/resource-demo/status
+    GET    /api/resource-demo/rate-limit-test
+
+  NFR3: Async Processing
+    GET    /api/async-demo/invoices/order/{orderId}
+    GET    /api/async-demo/audit-logs
+    GET    /api/async-demo/status
+
+  NFR4: Batch Processing
+    POST   /api/batch-demo/sales-report
+    POST   /api/batch-demo/restock
+    POST   /api/batch-demo/cleanup
+    GET    /api/batch-demo/jobs
+    GET    /api/batch-demo/status
+
+  NFR5: Load Balancer
+    GET    /api/resource-demo/load-balancer/nodes
+    GET    /api/resource-demo/load-balancer/distribute
+    GET    /api/resource-demo/load-balancer/weighted
+
+  NFR6: Distributed Cache + Locks
+    GET    /api/demo/cache/product/{id}
+    DELETE /api/demo/cache/product/{id}
+    GET    /api/distributed-lock-demo/cache-stampede/{id}?concurrentUsers=N
+    GET    /api/distributed-lock-demo/test/{lockKey}?concurrentUsers=N&workSeconds=N
+    GET    /api/distributed-lock-demo/status/{lockKey}
+
+
+==========================================
+  9) حل المشاكل الشائعة (Troubleshooting)
+==========================================
+
+  ❌ المشكلة: "Port 8080 already in use"
+  ✅ الحل:
+       - غيّر المنفذ في application.yaml:
+         server:
+           port: 9090
+       - أو أوقف العملية التي تستخدم 8080:
+         netstat -ano | findstr :8080
+         taskkill /PID <PID> /F
+
+  ❌ المشكلة: "Connection refused: postgres"
+  ✅ الحل:
+       - تأكد من تشغيل Docker:
+         docker compose up -d
+       - أو غيّر spring.datasource.url في application.yaml
+
+  ❌ المشكلة: "Redis connection failed"
+  ✅ الحل:
+       - التطبيق يعمل بدون Redis لكن Distributed Lock لن يعمل
+       - شغّل: docker compose up -d redis-cache
+
+  ❌ المشكلة: "RabbitMQ connection failed"
+  ✅ الحل:
+       - الفواتير غير المتزامنة لن تعمل لكن باقي النظام يعمل
+       - شغّل: docker compose up -d rabbitmq-broker
+
+  ❌ المشكلة: "BUILD FAILURE - cannot find symbol"
+  ✅ الحل:
+       .\mvnw.cmd clean install -DskipTests -U
+
+  ❌ المشكلة: Maven بطيء جداً في التحميل
+  ✅ الحل:
+       - استخدم مرآة Aliyun (للسرعة):
+         أنشئ ملف %USERPROFILE%\.m2\settings.xml
+         <?xml version="1.0" encoding="UTF-8"?>
+         <settings>
+           <mirrors>
+             <mirror>
+               <id>aliyun</id>
+               <mirrorOf>central</mirrorOf>
+               <name>Aliyun Maven</name>
+               <url>https://maven.aliyun.com/repository/public</url>
+             </mirror>
+           </mirrors>
+         </settings>
+
+
+==========================================
+  10) هيكل المشروع (Project Structure)
+==========================================
+
+  ecommerce_engine/
+  ├── pom.xml                          # Maven dependencies
+  ├── docker-compose.yaml              # PostgreSQL + Redis + RabbitMQ
+  ├── application.yaml                 # في src/main/resources
+  │
+  ├── src/main/java/com/ecommerceengine/ecommerce_engine/
+  │   ├── EcommerceEngineApplication.java
+  │   ├── annotation/                  # @RateLimited, @CircuitBreaker
+  │   ├── aspect/                      # PerformanceAspect, RateLimiting, CircuitBreaker
+  │   ├── config/                      # RabbitMQ, Redis, Redisson configs
+  │   ├── controller/                  # REST endpoints
+  │   ├── dto/                         # Request/Response objects
+  │   ├── health/                      # ResourceHealthIndicator
+  │   ├── model/                       # JPA Entities
+  │   ├── repository/                  # JPA Repositories
+  │   ├── scheduler/                   # @Scheduled batch jobs
+  │   └── service/                     # Business logic
+  │       ├── DistributedLockService.java      [NFR6 - جديد]
+  │       ├── CacheStampedePreventionService.java [NFR6 - جديد]
+  │       └── ...
+  │
+  ├── src/test/java/...                # Unit & Integration tests
+  └── docs/                            # Architecture.md, CACHING.md, ...
+
+
+==========================================
+  11) المراقبة والمراجع (Monitoring)
+==========================================
+
+  عرض استخدام الموارد:
+    GET http://localhost:8080/api/resource-demo/status
+
+  عرض المهام المجدولة:
+    GET http://localhost:8080/api/batch-demo/jobs
+
+  عرض سجلات التدقيق:
+    GET http://localhost:8080/api/async-demo/audit-logs
+
+  ملفات التوثيق الكاملة:
+    - README.md
+    - Architecture.md
+    - SYNCHRONIZATION.md      (NFR1, NFR7)
+    - CACHING.md              (NFR6)
+    - ASYNC_BATCH.md          (NFR3, NFR4)
+    - RESOURCE_MANAGEMENT.md  (NFR2, NFR5)
+
+
+==========================================
+  12) إيقاف التطبيق بالكامل
+==========================================
+
+  1. أوقف Spring Boot: Ctrl + C  في الترمينال
+  2. أوقف الخدمات:
+     docker compose down
+
+  لحذف البيانات أيضاً (volume):
+     docker compose down -v
+
+
+================================================================
+  للدعم: راجع ملفات .md في الجذر أو افحص Logs في Console
+  Version: 1.0
+  Spring Boot: 4.0.6
+  Java: 17
+================================================================

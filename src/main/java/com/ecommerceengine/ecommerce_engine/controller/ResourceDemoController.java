@@ -16,9 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Controller للعرض التوضيحي (Demo) لإدارة الموارد وتوزيع الأحمال.
- */
 @RestController
 @RequestMapping("/api/resource-demo")
 @RequiredArgsConstructor
@@ -29,9 +26,7 @@ public class ResourceDemoController {
     private final ResourceHealthIndicator resourceHealthIndicator;
     private final LoadBalancerService loadBalancerService;
 
-    /**
-     * عرض حالة موارد النظام (CPU, Memory, Threads)
-     */
+
     @GetMapping("/status")
     public ResponseEntity<?> getResourceStatus() {
         Map<String, Object> status = new HashMap<>(resourceHealthIndicator.getHealthDetails());
@@ -46,9 +41,7 @@ public class ResourceDemoController {
         return ResponseEntity.ok(status);
     }
 
-    /**
-     * اختبار Rate Limiting - يُسمح بـ 5 طلبات فقط في الدقيقة
-     */
+
     @GetMapping("/rate-limit-test")
     @RateLimited(capacity = 5, refillTokens = 5, refillDuration = 1)
     public ResponseEntity<?> testRateLimit() {
@@ -59,9 +52,7 @@ public class ResourceDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * عرض العقد المتاحة في Load Balancer
-     */
+
     @GetMapping("/load-balancer/nodes")
     public ResponseEntity<?> getLoadBalancerNodes() {
         List<String> nodes = loadBalancerService.getAvailableNodes();
@@ -72,9 +63,7 @@ public class ResourceDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * توزيع مهمة باستخدام Load Balancer
-     */
+
     @GetMapping("/load-balancer/distribute")
     public ResponseEntity<?> distributeTask(
             @RequestParam(defaultValue = "task-1") String taskId) {
@@ -86,13 +75,11 @@ public class ResourceDemoController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * توزيع مهام متعدرة باستخدام Weighted Round-Robin
-     */
+
     @GetMapping("/load-balancer/weighted")
     public ResponseEntity<?> distributeWeighted(
             @RequestParam(defaultValue = "heavy-task") String taskId) {
-        int[] weights = {3, 2, 1}; // Node-1 أقوى (3x), Node-2 متوسط (2x), Node-3 ضعيف (1x)
+        int[] weights = {3, 2, 1}; 
         String node = loadBalancerService.distributeWeighted(taskId, weights);
         Map<String, Object> result = new HashMap<>();
         result.put("taskId", taskId);

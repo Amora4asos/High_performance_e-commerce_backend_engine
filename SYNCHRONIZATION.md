@@ -1,6 +1,7 @@
 # نقاط التزامن ومعالجة Race Condition (المتطلب غير الوظيفي الأول)
 
 ## الملخص
+
 تم تنفيذ **4 آليات متوازية** لحماية البيانات المشتركة من التعارض (Race Condition) عندما يحاول عدة مستخدمين شراء نفس المنتج في نفس الوقت.
 
 ---
@@ -8,6 +9,7 @@
 ## 1. الآليات المُطبّقة
 
 ### A. Optimistic Locking (القفل التفاؤلي)
+
 - **الموقع**: `Product.version` (@Version)
 - **الطريقة**: JPA تتحقق تلقائياً من رقم الإصدار قبل UPDATE
 - **السلوك**: إذا تغيّر `version` بين القراءة والكتابة → يرمى `ObjectOptimisticLockingFailureException`
@@ -19,6 +21,7 @@ private Integer version;
 ```
 
 ### B. Pessimistic Locking (القفل التشاؤمي)
+
 - **الموقع**: `ProductRepository.findByIdWithLock()`
 - **الطريقة**: `SELECT FOR UPDATE` على مستوى قاعدة البيانات
 - **السلوك**: يقفل الصف أثناء القراءة حتى تنتهي المعاملة
@@ -31,6 +34,7 @@ Optional<Product> findByIdWithLock(Long id);
 ```
 
 ### C. Spring Retry (إعادة المحاولة التلقائية)
+
 - **الموقع**: `OrderService.createOrder()` و `checkoutFromCart()`
 - **الطريقة**: `@Retryable` يُعيد المحاولة تلقائياً عند `ObjectOptimisticLockingFailureException`
 - **الإعداد**: 5 محاولات كحد أقصى، Delay 200ms يتضاعف (Exponential Backoff)
@@ -45,12 +49,14 @@ Optional<Product> findByIdWithLock(Long id);
 ```
 
 ### D. @Recover (معالجة الفشل النهائي)
+
 - **الموقع**: `OrderService.recoverCreateOrder()` و `recoverCheckoutFromCart()`
 - **الطريقة**: إذا فشلت جميع المحاولات الـ5، تُنفّذ طريقة الـRecovery
 - **السلوك**: تُسجّل خطأ وترمي رسالة مناسبة للمستخدم
 - **الملف**: `@/Users/ROG/IdeaProjects/ecommerce_engine/src/main/java/com/ecommerceengine/ecommerce_engine/service/OrderService.java:92-97`
 
 ### E. Thread-Safe Cart Operations (تزامن السلة)
+
 - **الموقع**: `CartService.addToCart()`
 - **الطريقة**: `synchronized` على طريقة إضافة المنتج للسلة
 - **الهدف**: منع تعديلات متزامنة على نفس سلة المستخدم
@@ -86,13 +92,13 @@ User A & User B → يريدان شراء نفس المنتج (مخزون = 1)
 ## 3. إثبات العملية (Stress Test)
 
 ### الطريقة الأولى: API Endpoint مباشر
+
 - **الـEndpoint**: `GET /api/demo/race-condition`
 - **الملف**: `RaceConditionDemoController.java`
 - **الاستخدام**: افتح Swagger وشغّل:
   ```
   GET /api/demo/race-condition?concurrentUsers=10&quantityPerUser=1
   ```
-
 - **النتيجة المتوقعة**:
   ```json
   {
@@ -107,6 +113,7 @@ User A & User B → يريدان شراء نفس المنتج (مخزون = 1)
   ```
 
 ### الطريقة الثانية: ConcurrencyTest.java
+
 - **الملف**: `@/Users/ROG/IdeaProjects/ecommerce_engine/src/test/java/com/ecommerceengine/ecommerce_engine/RaceConditionStressTest.java`
 - **الوصف**: يُجري 10 threads متزامنة على منتج بمخزون 5
 - **التحقق**: `assertEquals(INITIAL_STOCK, successCount + finalStock)`
@@ -115,25 +122,29 @@ User A & User B → يريدان شراء نفس المنتج (مخزون = 1)
 
 ## 4. مقارنة الاستراتيجيات
 
-| الاستراتيجية | الاستخدام الأمثل | الأداء | التعقيد |
-|--------------|-----------------|--------|---------|
-| **Optimistic Locking** | قراءات متكررة، كتابات نادرة | عالٍ | منخفض |
-| **Pessimistic Locking** | كتابات مكثفة، مخزون محدود | أقل (blocking) | منخفض |
-| **Spring Retry** | مع Optimistic Locking | عالٍ + مرن | متوسط |
-| **synchronized** | تزامن على مستوى JVM | متوسط | منخفض |
+
+| الاستراتيجية            | الاستخدام الأمثل            | الأداء         | التعقيد |
+| ----------------------- | --------------------------- | -------------- | ------- |
+| **Optimistic Locking**  | قراءات متكررة، كتابات نادرة | عالٍ           | منخفض   |
+| **Pessimistic Locking** | كتابات مكثفة، مخزون محدود   | أقل (blocking) | منخفض   |
+| **Spring Retry**        | مع Optimistic Locking       | عالٍ + مرن     | متوسط   |
+| **synchronized**        | تزامن على مستوى JVM         | متوسط          | منخفض   |
+
 
 ---
 
 ## 5. نقاط التزامن المُوثّقة (Synchronization Points)
 
-| ID | الموقع | الآلية | الغرض |
-|----|--------|--------|-------|
-| S1 | `Product.version` | Optimistic Locking | منع خصم مخزون متزامن |
-| S2 | `ProductRepository.findByIdWithLock()` | Pessimistic Write | قفل تشاؤمي اختياري |
-| S3 | `OrderService.createOrder()` | @Retryable (5x) | إعادة محاولة تلقائية |
-| S4 | `OrderService.checkoutFromCart()` | @Retryable (5x) + Pessimistic Lock اختياري | حماية checkout من السلة |
-| S5 | `CartService.addToCart()` | synchronized | منع تعديل السلة المتزامن |
-| S6 | `User.balance` | @Transactional | خصم الرصيد بأمان |
+
+| ID  | الموقع                                 | الآلية                                     | الغرض                    |
+| --- | -------------------------------------- | ------------------------------------------ | ------------------------ |
+| S1  | `Product.version`                      | Optimistic Locking                         | منع خصم مخزون متزامن     |
+| S2  | `ProductRepository.findByIdWithLock()` | Pessimistic Write                          | قفل تشاؤمي اختياري       |
+| S3  | `OrderService.createOrder()`           | @Retryable (5x)                            | إعادة محاولة تلقائية     |
+| S4  | `OrderService.checkoutFromCart()`      | @Retryable (5x) + Pessimistic Lock اختياري | حماية checkout من السلة  |
+| S5  | `CartService.addToCart()`              | synchronized                               | منع تعديل السلة المتزامن |
+| S6  | `User.balance`                         | @Transactional                             | خصم الرصيد بأمان         |
+
 
 ---
 

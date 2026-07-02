@@ -5,11 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
-/**
- * خدمة الإشعارات (Notification Service).
- * تُستخدم لإرسال إشعارات خارج المسار الرئيسي.
- * لم تعد تستمع مباشرة على RabbitMQ (يتم ذلك عبر AsyncInvoiceService).
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -18,7 +13,7 @@ public class NotificationService {
     @Async
     public void sendEmailNotification(String recipient, String subject, String body) {
         log.info("[NOTIFICATION] إرسال بريد إلكتروني إلى: {} | الموضوع: {}", recipient, subject);
-        // محاكاة إرسال بريد إلكتروني
+
         try {
             Thread.sleep(300);
             log.info("[NOTIFICATION] تم إرسال البريد الإلكتروني بنجاح إلى {}", recipient);

@@ -20,6 +20,11 @@ public class ProductController {
         return ResponseEntity.ok(productService.getAllProducts());
     }
 
+    @GetMapping("/popular")
+    public ResponseEntity<List<Product>> getPopularProducts() {
+        return ResponseEntity.ok(productService.getPopularProducts());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> getProduct(@PathVariable Long id) {
         try {

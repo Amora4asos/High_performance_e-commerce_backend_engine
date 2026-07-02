@@ -3,7 +3,6 @@ package com.ecommerceengine.ecommerce_engine.service;
 import com.ecommerceengine.ecommerce_engine.model.*;
 import com.ecommerceengine.ecommerce_engine.repository.OrderItemRepository;
 import com.ecommerceengine.ecommerce_engine.repository.OrderRepository;
-import com.ecommerceengine.ecommerce_engine.repository.ProductRepository;
 import com.ecommerceengine.ecommerce_engine.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,10 +23,9 @@ import java.util.List;
 @Slf4j
 public class OrderService {
 
-    private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final OrderRepository orderRepository;
-    private final OrderItemRepository orderItemRepository;
+    private final InventoryService inventoryService;
     private final ProductService productService;
     private final CartService cartService;
     private final RabbitTemplate rabbitTemplate;
@@ -39,60 +37,58 @@ public class OrderService {
             backoff = @Backoff(delay = 200, multiplier = 2, maxDelay = 2000)
     )
     public Order createOrder(Long userId, Long productId, Integer requestedQuantity) {
-        log.info("Thread {} -> [Attempt] بدء إنشاء الطلب المباشر للمستخدم {}", Thread.currentThread().getName(), userId);
+        return createOrder(userId, productId, requestedQuantity, false);
+    }
+
+    @Transactional
+    @Retryable(
+            retryFor = {ObjectOptimisticLockingFailureException.class},
+            maxAttempts = 5,
+            backoff = @Backoff(delay = 200, multiplier = 2, maxDelay = 2000)
+    )
+    public Order createOrder(Long userId, Long productId, Integer requestedQuantity, boolean usePessimisticLock) {
+        log.info("Thread {} -> [Attempt] إنشاء طلب | مستخدم: {} | منتج: {} | قفل: {}",
+                Thread.currentThread().getName(), userId, productId,
+                usePessimisticLock ? "PESSIMISTIC" : "OPTIMISTIC");
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("المستخدم غير موجود"));
 
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new RuntimeException("المنتج غير موجود"));
-
-        if (product.getStockQuantity() < requestedQuantity) {
-            throw new RuntimeException("الكمية المطلوبة غير متوفرة في المخزون!");
-        }
+        Product product = inventoryService.loadProductForStockUpdate(productId, usePessimisticLock);
+        inventoryService.ensureStockAvailable(product, requestedQuantity);
 
         BigDecimal totalPrice = product.getPrice().multiply(BigDecimal.valueOf(requestedQuantity));
         if (user.getBalance() < totalPrice.doubleValue()) {
             throw new RuntimeException("رصيد المستخدم غير كافٍ لإتمام الشراء");
         }
 
-        // خصم المخزون أولاً (مع Retry تلقائي عند Race Condition بسبب @Retryable على الطريقة)
-        product.setStockQuantity(product.getStockQuantity() - requestedQuantity);
-        productRepository.save(product);
-        productService.clearProductCache(productId);
-        log.info("Thread {} -> تم خصم {} من مخزون المنتج {}", Thread.currentThread().getName(), requestedQuantity, productId);
+        product = inventoryService.deductStock(product, requestedQuantity);
 
-        // خصم الرصيد
         user.setBalance(user.getBalance() - totalPrice.doubleValue());
         userRepository.save(user);
 
-        Order order = new Order();
-        order.setUser(user);
-        order.setStatus(Order.OrderStatus.COMPLETED);
-
-        OrderItem item = new OrderItem();
-        item.setProduct(product);
-        item.setQuantity(requestedQuantity);
-        item.setPriceAtPurchase(product.getPrice());
-
-        List<OrderItem> items = new ArrayList<>();
-        items.add(item);
-        order.setItems(items);
-
-        order.setTotalAmount(totalPrice);
-
+        Order order = buildOrder(user, product, requestedQuantity, totalPrice);
         Order savedOrder = orderRepository.save(order);
 
         publishOrderEvent(savedOrder);
-        log.info("Thread {} -> تم إنشاء الطلب رقم {} بنجاح بعد محاولات Retry", Thread.currentThread().getName(), savedOrder.getId());
+        log.info("Thread {} -> تم إنشاء الطلب رقم {} | قفل: {}",
+                Thread.currentThread().getName(), savedOrder.getId(),
+                usePessimisticLock ? "PESSIMISTIC" : "OPTIMISTIC");
 
         return savedOrder;
     }
 
     @Recover
-    public Order recoverCreateOrder(ObjectOptimisticLockingFailureException ex, Long userId, Long productId, Integer requestedQuantity) {
-        log.error("Thread {} -> [RECOVER] فشل إنشاء الطلب بعد 5 محاولات. المستخدم: {}, المنتج: {}. السبب: {}",
-                Thread.currentThread().getName(), userId, productId, ex.getMessage());
+    public Order recoverCreateOrder(ObjectOptimisticLockingFailureException ex, Long userId, Long productId,
+                                    Integer requestedQuantity) {
+        return recoverCreateOrder(ex, userId, productId, requestedQuantity, false);
+    }
+
+    @Recover
+    public Order recoverCreateOrder(ObjectOptimisticLockingFailureException ex, Long userId, Long productId,
+                                    Integer requestedQuantity, boolean usePessimisticLock) {
+        log.error("Thread {} -> [RECOVER] فشل إنشاء الطلب بعد 5 محاولات. المستخدم: {}, المنتج: {}",
+                Thread.currentThread().getName(), userId, productId);
         throw new RuntimeException("عذراً، حدث تعارض متكرر أثناء تحديث المخزون. الرجاء المحاولة لاحقاً.");
     }
 
@@ -103,8 +99,9 @@ public class OrderService {
             backoff = @Backoff(delay = 200, multiplier = 2, maxDelay = 2000)
     )
     public Order checkoutFromCart(Long cartId, boolean usePessimisticLock) {
-        log.info("Thread {} -> [Attempt] بدء checkout من السلة {} (PessimisticLock={})",
-                Thread.currentThread().getName(), cartId, usePessimisticLock);
+        log.info("Thread {} -> [Attempt] checkout من السلة {} | قفل: {}",
+                Thread.currentThread().getName(), cartId,
+                usePessimisticLock ? "PESSIMISTIC" : "OPTIMISTIC");
 
         Cart cart = cartService.getCartById(cartId);
         if (cart.getStatus() != Cart.CartStatus.ACTIVE) {
@@ -121,32 +118,10 @@ public class OrderService {
         List<OrderItem> orderItems = new ArrayList<>();
 
         for (CartItem cartItem : cart.getItems()) {
-            Product product;
-            if (usePessimisticLock) {
-                // استخدام Pessimistic Locking - لا يحتاج Retry
-                product = productRepository.findByIdWithLock(cartItem.getProduct().getId())
-                        .orElseThrow(() -> new RuntimeException("المنتج غير موجود"));
-            } else {
-                // استخدام Optimistic Locking - قد يحتاج Retry
-                product = productRepository.findById(cartItem.getProduct().getId())
-                        .orElseThrow(() -> new RuntimeException("المنتج غير موجود"));
-            }
-
-            if (product.getStockQuantity() < cartItem.getQuantity()) {
-                throw new RuntimeException("المنتج " + product.getName() + " غير متوفر بالكمية المطلوبة");
-            }
-
-            product.setStockQuantity(product.getStockQuantity() - cartItem.getQuantity());
-
-            try {
-                productRepository.save(product);
-            } catch (ObjectOptimisticLockingFailureException ex) {
-                log.warn("Thread {} -> Race Condition على المنتج {} أثناء checkout. سيتم إعادة المحاولة تلقائياً.",
-                        Thread.currentThread().getName(), product.getId());
-                throw ex; // سيتم التقاطه بواسطة @Retryable وإعادة المحاولة
-            }
-
-            productService.clearProductCache(product.getId());
+            Product product = inventoryService.loadProductForStockUpdate(
+                    cartItem.getProduct().getId(), usePessimisticLock);
+            inventoryService.ensureStockAvailable(product, cartItem.getQuantity());
+            product = inventoryService.deductStock(product, cartItem.getQuantity());
 
             OrderItem orderItem = new OrderItem();
             orderItem.setProduct(product);
@@ -154,11 +129,13 @@ public class OrderService {
             orderItem.setPriceAtPurchase(product.getPrice());
             orderItems.add(orderItem);
 
-            totalAmount = totalAmount.add(product.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity())));
+            totalAmount = totalAmount.add(
+                    product.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity())));
         }
 
         if (user.getBalance() < totalAmount.doubleValue()) {
-            throw new RuntimeException("رصيد المستخدم غير كافٍ لإتمام الشراء. المطلوب: " + totalAmount + " | المتاح: " + user.getBalance());
+            throw new RuntimeException("رصيد المستخدم غير كافٍ لإتمام الشراء. المطلوب: "
+                    + totalAmount + " | المتاح: " + user.getBalance());
         }
 
         user.setBalance(user.getBalance() - totalAmount.doubleValue());
@@ -171,28 +148,46 @@ public class OrderService {
         order.setTotalAmount(totalAmount);
 
         Order savedOrder = orderRepository.save(order);
-
         cartService.markCartAsConverted(cartId);
         publishOrderEvent(savedOrder);
 
-        log.info("Thread {} -> تم إتمام الطلب رقم {} من السلة {} بنجاح بعد محاولات. المبلغ: {}",
-                Thread.currentThread().getName(), savedOrder.getId(), cartId, totalAmount);
+        log.info("Thread {} -> تم checkout الطلب {} من السلة {}",
+                Thread.currentThread().getName(), savedOrder.getId(), cartId);
 
         return savedOrder;
     }
 
     @Recover
-    public Order recoverCheckoutFromCart(ObjectOptimisticLockingFailureException ex, Long cartId, boolean usePessimisticLock) {
-        log.error("Thread {} -> [RECOVER] فشل checkout من السلة {} بعد 5 محاولات. السبب: {}",
-                Thread.currentThread().getName(), cartId, ex.getMessage());
-        throw new RuntimeException("عذراً، حدث تعارض متكرر أثناء تحديث المخزون أثناء checkout. الرجاء المحاولة لاحقاً.");
+    public Order recoverCheckoutFromCart(ObjectOptimisticLockingFailureException ex, Long cartId,
+                                         boolean usePessimisticLock) {
+        log.error("Thread {} -> [RECOVER] فشل checkout من السلة {} بعد 5 محاولات",
+                Thread.currentThread().getName(), cartId);
+        throw new RuntimeException(
+                "عذراً، حدث تعارض متكرر أثناء تحديث المخزون أثناء checkout. الرجاء المحاولة لاحقاً.");
     }
 
     @Transactional(readOnly = true)
     public List<Order> getOrdersByUserId(Long userId) {
-        User user = userRepository.findById(userId)
+        userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("المستخدم غير موجود"));
         return orderRepository.findByUserId(userId);
+    }
+
+    private Order buildOrder(User user, Product product, int quantity, BigDecimal totalPrice) {
+        Order order = new Order();
+        order.setUser(user);
+        order.setStatus(Order.OrderStatus.COMPLETED);
+
+        OrderItem item = new OrderItem();
+        item.setProduct(product);
+        item.setQuantity(quantity);
+        item.setPriceAtPurchase(product.getPrice());
+
+        List<OrderItem> items = new ArrayList<>();
+        items.add(item);
+        order.setItems(items);
+        order.setTotalAmount(totalPrice);
+        return order;
     }
 
     private void publishOrderEvent(Order order) {

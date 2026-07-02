@@ -17,9 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Controller للعرض التوضيحي (Demo) للمعالجة غير المتزامنة (NFR3).
- */
 @RestController
 @RequestMapping("/api/async-demo")
 @RequiredArgsConstructor
@@ -29,9 +26,7 @@ public class AsyncDemoController {
     private final AsyncInvoiceService asyncInvoiceService;
     private final AuditLogService auditLogService;
 
-    /**
-     * عرض الفاتورة لطلب معين
-     */
+
     @GetMapping("/invoices/order/{orderId}")
     public ResponseEntity<?> getInvoiceByOrder(@PathVariable Long orderId) {
         Optional<Invoice> invoice = asyncInvoiceService.getInvoiceByOrderId(orderId);
@@ -50,27 +45,21 @@ public class AsyncDemoController {
         return ResponseEntity.ok(Map.of("message", "الفاتورة غير موجودة بعد - قد تكون قيد الإنشاء غير المتزامن"));
     }
 
-    /**
-     * عرض آخر سجلات التدقيق (Audit Logs)
-     */
+
     @GetMapping("/audit-logs")
     public ResponseEntity<?> getAuditLogs() {
         List<AuditLog> logs = auditLogService.getRecentLogs();
         return ResponseEntity.ok(logs);
     }
 
-    /**
-     * عرض سجلات حدث معين
-     */
+
     @GetMapping("/audit-logs/{eventType}")
     public ResponseEntity<?> getAuditLogsByEvent(@PathVariable String eventType) {
         List<AuditLog> logs = auditLogService.getLogsByEventType(eventType);
         return ResponseEntity.ok(logs);
     }
 
-    /**
-     * عرض ملخص حالة النظام غير المتزامن
-     */
+
     @GetMapping("/status")
     public ResponseEntity<?> getAsyncStatus() {
         Map<String, Object> status = new HashMap<>();

@@ -9,10 +9,6 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * كيان الفاتورة (Invoice) - يُنشأ بشكل غير متزامن (Async)
- * عبر RabbitMQ بعد إتمام الطلب، خارج المسار الرئيسي.
- */
 @Entity
 @Table(name = "invoices")
 @Data
@@ -26,32 +22,32 @@ public class Invoice extends BaseEntity {
     private Order order;
 
     @Column(nullable = false, unique = true)
-    private String invoiceNumber; // رقم فريد للفاتورة مثل INV-20260509-001
+    private String invoiceNumber; 
 
     @Column(nullable = false)
     private BigDecimal totalAmount;
 
     @Column(nullable = false)
-    private BigDecimal taxAmount; // قيمة الضريبة
+    private BigDecimal taxAmount; 
 
     @Column(nullable = false)
-    private BigDecimal finalAmount; // المبلغ النهائي بعد الضريبة
+    private BigDecimal finalAmount; 
 
     @Enumerated(EnumType.STRING)
     private InvoiceStatus status;
 
-    private String paymentMethod; // طريقة الدفع
+    private String paymentMethod; 
 
     private LocalDateTime issuedAt;
 
     @Lob
     @Column(columnDefinition = "TEXT")
-    private String invoiceContent; // محتوى الفاتورة كـ JSON/XML
+    private String invoiceContent; 
 
     public enum InvoiceStatus {
-        PENDING,    // قيد الإنشاء
-        GENERATED,  // تم إنشاؤها
-        SENT,       // تم إرسالها
-        FAILED      // فشل الإنشاء
+        PENDING,    
+        GENERATED,  
+        SENT,       
+        FAILED      
     }
 }

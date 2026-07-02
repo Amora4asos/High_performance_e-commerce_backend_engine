@@ -6,11 +6,6 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
-/**
- * سجل التدقيق (Audit Log) - يُسجل جميع الأحداث المهمة في النظام
- * لتتبع ما حدث ومتى ومن قبل من.
- * يُستخدم في NFR3 لتتبع الأحداث غير المتزامنة.
- */
 @Entity
 @Table(name = "audit_logs")
 @Data
@@ -20,28 +15,28 @@ import lombok.NoArgsConstructor;
 public class AuditLog extends BaseEntity {
 
     @Column(nullable = false)
-    private String eventType; // نوع الحدث: ORDER_CREATED, INVOICE_GENERATED, PAYMENT_PROCESSED, etc.
+    private String eventType; 
 
     @Column(nullable = false)
-    private String entityType; // نوع الكيان: Order, Invoice, User, Product
+    private String entityType; 
 
-    private Long entityId; // ID للكيان المتأثر
+    private Long entityId; 
 
     @Column(nullable = false)
-    private String action; // الإجراء: CREATE, UPDATE, DELETE, SEND
+    private String action; 
 
     @Lob
     @Column(columnDefinition = "TEXT")
-    private String details; // تفاصيل إضافية JSON
+    private String details; 
 
-    private String performedBy; // من قام بالإجراء (userId أو system)
+    private String performedBy; 
 
-    private String ipAddress; // IP العميل
+    private String ipAddress; 
 
     @Enumerated(EnumType.STRING)
     private LogStatus status;
 
-    private String errorMessage; // رسالة الخطأ إذا فشل
+    private String errorMessage; 
 
     public enum LogStatus {
         SUCCESS,

@@ -14,10 +14,6 @@ import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/**
- * AOP Aspect لتطبيق Rate Limiting باستخدام خوارزمية Token Bucket.
- * يحمي الموارد من الاستهلاك المفرط (Overloading).
- */
 @Aspect
 @Component
 @Slf4j
@@ -51,11 +47,11 @@ public class RateLimitingAspect {
         String methodName = joinPoint.getSignature().toShortString();
 
         if ("user".equals(rateLimited.keyType())) {
-            // في حالة التقييد حسب المستخدم - يمكن استخراجه من SecurityContext
+
             return methodName + ":user:" + getClientIdentifier();
         }
 
-        // التقييد الافتراضي حسب IP
+
         return methodName + ":ip:" + getClientIp();
     }
 
@@ -77,13 +73,11 @@ public class RateLimitingAspect {
     }
 
     private String getClientIdentifier() {
-        // يمكن استبداله باستخراج اسم المستخدم من JWT/SecurityContext
+
         return getClientIp();
     }
 
-    /**
-     * Token Bucket لتخزين الحالة
-     */
+
     static class TokenBucket {
         private final int capacity;
         private final int refillTokens;

@@ -53,6 +53,7 @@
 | Database | PostgreSQL | تخزين البيانات الرئيسية |
 | ORM | Spring Data JPA | التعامل مع قاعدة البيانات |
 | Cache | Redis + Spring Cache | تسريع قراءة المنتجات |
+| Distributed Lock | Redisson (Redis) | منع Cache Stampede + Race Condition في Cluster |
 | Messaging | RabbitMQ + Spring AMQP | إشعارات غير متزامنة |
 | Validation | Jakarta Validation | التحقق من صحة البيانات |
 | Docs | OpenAPI (Swagger) | توثيق الـAPI |

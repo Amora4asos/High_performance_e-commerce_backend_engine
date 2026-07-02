@@ -1,0 +1,410 @@
+================================================================
+  High-Performance E-Commerce Backend Engine
+  REST API Endpoints Reference
+  آخر تحديث: 2026-06-15
+================================================================
+
+
+==================================================
+  FR1: المستخدمين (User Authentication)
+  Controller: UserController
+  Base URL:   /api/users
+==================================================
+
+  POST   /api/users/register
+         الوصف: تسجيل مستخدم جديد
+         Body:  { "username", "email", "password", "balance" }
+         Return: 200 + User object
+
+  POST   /api/users/login
+         الوصف: تسجيل دخول (إرجاع معلومات المستخدم)
+         Body:  { "username", "password" }
+         Return: 200 + { userId, username, balance }
+
+
+==================================================
+  FR2: المنتجات (Product Catalog)
+  Controller: ProductController
+  Base URL:   /api/products
+==================================================
+
+  GET    /api/products
+         الوصف: جلب كل المنتجات (بدون Cache)
+         Return: 200 + List<Product>
+
+  GET    /api/products/{id}
+         الوصف: جلب منتج بالمعرّف (مع Redis Cache)
+         يستخدم @Cacheable + Distributed Lock (Stampede Prevention)
+         Return: 200 + Product
+
+  GET    /api/products/popular
+         الوصف: جلب المنتجات الأكثر طلباً (كاش منفصل TTL=15min)
+         Return: 200 + List<Product>
+
+  GET    /api/products/low-stock
+         الوصف: جلب المنتجات ذات المخزون المنخفض
+         Return: 200 + List<Product>
+
+
+==================================================
+  FR3: سلة التسوق (Shopping Cart)
+  Controller: CartController
+  Base URL:   /api/cart
+==================================================
+
+  POST   /api/cart/add
+         الوصف: إضافة منتج للسلة
+         محمي بـ synchronized على مستوى JVM
+         Body:  { "userId", "productId", "quantity" }
+         Return: 200 + Cart
+
+  GET    /api/cart/{userId}
+         الوصف: عرض سلة المستخدم النشطة
+         Return: 200 + Cart
+
+  DELETE /api/cart/{cartId}/items/{itemId}
+         الوصف: حذف منتج من السلة
+         Return: 204 No Content
+
+
+==================================================
+  FR4: الطلبات والدفع (Orders & Payment)
+  Controller: OrderController
+  Base URL:   /api/orders
+==================================================
+
+  POST   /api/orders?userId=&productId=&quantity=&usePessimisticLock=
+         الوصف: إنشاء طلب مباشر + خصم رصيد + خصم مخزون
+         محمي بـ @Transactional + @Retryable (5x, exponential backoff)
+         Params: userId, productId, quantity, usePessimisticLock (optional, default false)
+         Return: 200 + Order
+         Rate Limit: 20 طلب/دقيقة
+         Circuit Breaker: يفتح بعد 5 أخطاء
+
+  POST   /api/orders/checkout/{cartId}?usePessimisticLock=
+         الوصف: إتمام الطلب من السلة (Checkout)
+         Params: cartId, usePessimisticLock (optional)
+         Return: 200 + Order
+         Rate Limit: 15 طلب/دقيقة
+         Circuit Breaker: يفتح بعد 5 أخطاء
+
+  GET    /api/orders/user/{userId}
+         الوصف: عرض كل طلبات المستخدم
+         Return: 200 + List<Order>
+
+
+==================================================
+  NFR1: إثبات Race Condition
+  Controller: RaceConditionDemoController
+  Base URL:   /api/demo
+==================================================
+
+  GET    /api/demo/race-condition?concurrentUsers=&quantityPerUser=&usePessimisticLock=
+         الوصف: محاكاة 100 مستخدم يشترون نفس المنتج في نفس الوقت
+         يختبر Optimistic Locking + Spring Retry
+         Params:
+           - concurrentUsers: عدد المستخدمين المتزامنين (افتراضي 5)
+           - quantityPerUser: الكمية لكل مستخدم (افتراضي 1)
+           - usePessimisticLock: true=PESSIMISTIC, false=OPTIMISTIC
+         Return: 200 + {
+           initialStock, concurrentUsers, expectedMaxSold,
+           actualSuccess, actualFailures, finalStock,
+           durationMs, lockingStrategy, raceConditionProtected
+         }
+
+  GET    /api/demo/stock
+         الوصف: عرض المخزون الحالي + رقم الإصدار (version)
+         Return: 200 + { productId, productName, currentStock, version }
+
+
+==================================================
+  NFR2: إدارة الموارد (Resource Management)
+  Controller: ResourceDemoController
+  Base URL:   /api/resource-demo
+==================================================
+
+  GET    /api/resource-demo/status
+         الوصف: عرض حالة موارد النظام
+         يعرض: Heap Memory, Threads, System Load, Under Stress
+         Return: 200 + {
+           heapUsageMB, heapMaxMB, heapUsagePercent,
+           underStress, status, threadCount, peakThreadCount, systemLoad
+         }
+
+  GET    /api/resource-demo/rate-limit-test
+         الوصف: اختبار Rate Limiting (5 طلبات/دقيقة)
+         عند تجاوز الحد: يرمي 429 Too Many Requests
+         محمي بـ @RateLimited (Token Bucket)
+         Return: 200 + { message, timestamp, note }
+
+  GET    /api/resource-demo/load-balancer/nodes
+         الوصف: عرض العقد المتاحة في Load Balancer
+         Return: 200 + { nodes, strategy, totalNodes }
+
+  GET    /api/resource-demo/load-balancer/distribute?taskId=
+         الوصف: توزيع مهمة باستخدام Round-Robin
+         Return: 200 + { taskId, assignedNode, strategy }
+
+  GET    /api/resource-demo/load-balancer/weighted?taskId=
+         الوصف: توزيع مهمة ثقيلة باستخدام Weighted Round-Robin
+         الأوزان: Node-1=3, Node-2=2, Node-3=1
+         Return: 200 + { taskId, assignedNode, strategy, weights }
+
+
+==================================================
+  NFR3: المعالجة غير المتزامنة (Async Processing)
+  Controller: AsyncDemoController
+  Base URL:   /api/async-demo
+==================================================
+
+  GET    /api/async-demo/invoices/order/{orderId}
+         الوصف: عرض الفاتورة لطلب معين (15% ضريبة)
+         Return: 200 + {
+           invoiceNumber, totalAmount, taxAmount, finalAmount,
+           status, issuedAt, paymentMethod, content
+         }
+
+  GET    /api/async-demo/audit-logs
+         الوصف: عرض آخر سجلات التدقيق (Audit Log)
+         Return: 200 + List<AuditLog>
+
+  GET    /api/async-demo/audit-logs/{eventType}
+         الوصف: عرض سجلات حدث معين (مثل DLQ_MESSAGE, INVOICE_GENERATED)
+         Return: 200 + List<AuditLog>
+
+  GET    /api/async-demo/status
+         الوصف: ملخص حالة النظام غير المتزامن
+         Return: 200 + {
+           rabbitMQ, asyncThreadPool, description, queues, listeners
+         }
+
+
+==================================================
+  NFR4: معالجة الدفعات (Batch Processing)
+  Controller: BatchDemoController
+  Base URL:   /api/batch-demo
+==================================================
+
+  POST   /api/batch-demo/sales-report?chunkSize=
+         الوصف: تشغيل تقرير المبيعات اليومية (Chunk Processing)
+         المهام المجدولة: كل يوم 2:00 AM
+         Params: chunkSize (افتراضي 100)
+         Return: 200 + { message, chunkSize, status, note }
+
+  POST   /api/batch-demo/restock?chunkSize=&amount=
+         الوصف: تشغيل إعادة شحن المخزون على دفعات
+         المهام المجدولة: كل 60 ثانية
+         Params: chunkSize (50), amount (10)
+         Return: 200 + { message, chunkSize, restockAmount, status }
+
+  POST   /api/batch-demo/cleanup?chunkSize=&daysOld=
+         الوصف: تشغيل تنظيف البيانات القديمة
+         المهام المجدولة: كل أحد 4:00 AM
+         Params: chunkSize (500), daysOld (90)
+         Return: 200 + { message, daysOld, status }
+
+  GET    /api/batch-demo/jobs
+         الوصف: عرض آخر 20 مهمة دفعات منفذة
+         Return: 200 + List<BatchJob>
+
+  GET    /api/batch-demo/jobs/{jobName}
+         الوصف: عرض حالة مهمة معينة بالتفصيل
+         Return: 200 + {
+           jobName, status, progressPercent, processedItems,
+           totalItems, failedItems, chunkSize, startedAt, completedAt
+         }
+
+  GET    /api/batch-demo/status
+         الوصف: ملخص حالة مهام الدفعات
+         Return: 200 + {
+           totalJobs, completed, failed, running,
+           chunkProcessing, scheduledJobs
+         }
+
+
+==================================================
+  NFR5: توزيع الأحمال (Load Distribution)
+  Controller: ResourceDemoController (نفسه)
+  Base URL:   /api/resource-demo/load-balancer/*
+  (انظر NFR2)
+==================================================
+
+
+==================================================
+  NFR6: التخزين المؤقت الموزع (Distributed Caching)
+  Controllers: CacheDemoController + DistributedLockDemoController
+  Base URLs:   /api/demo/cache + /api/distributed-lock-demo
+==================================================
+
+  GET    /api/demo/cache/product/{id}
+         الوصف: مقارنة زمن الاستدعاء (Cache Hit vs Miss)
+         Return: 200 + { source, product, responseTimeMs }
+
+  DELETE /api/demo/cache/product/{id}
+         الوصف: مسح كاش منتج معين يدوياً
+         Return: 204
+
+  GET    /api/distributed-lock-demo/cache-stampede/{productId}?concurrentUsers=
+         الوصف: محاكاة Cache Stampede مع 100 مستخدم متزامن
+         يثبت أن Distributed Lock يمنع Thundering Herd
+         Params: concurrentUsers (افتراضي 100)
+         Return: 200 + {
+           productId, concurrentUsers, totalDurationMs,
+           cacheHits, cacheMisses, dbHits, lockTimeouts,
+           throughputReqPerSec, stampedePrevented
+         }
+
+  GET    /api/distributed-lock-demo/test/{lockKey}?concurrentUsers=&workSeconds=
+         الوصف: اختبار القفل الموزع (Critical Section)
+         Params:
+           - lockKey: مفتاح القفل
+           - concurrentUsers: عدد الخيوط (افتراضي 5)
+           - workSeconds: مدة كل عملية (افتراضي 2 ثانية)
+         Return: 200 + {
+           lockKey, concurrentUsers,
+           enteredCriticalSection, rejectedOrTimedOut,
+           totalDurationMs, serialExecution
+         }
+
+  GET    /api/distributed-lock-demo/status/{lockKey}
+         الوصف: فحص حالة قفل معين
+         Return: 200 + { lockKey, isLocked, redissonActive }
+
+
+==================================================
+  NFR9: اختبار الضغط الرسمي (Stress Testing)
+  Controller: StressTestDemoController
+  Base URL:   /api/stress-test
+==================================================
+
+  GET    /api/stress-test/run?concurrentUsers=&quantityPerUser=&pessimistic=
+         الوصف: تشغيل اختبار ضغط شامل + حفظ تقرير JSON
+         Params:
+           - concurrentUsers: عدد المستخدمين (افتراضي 100)
+           - quantityPerUser: الكمية لكل مستخدم (افتراضي 1)
+           - pessimistic: true=PESSIMISTIC, false=OPTIMISTIC
+         Return: 200 + {
+           testId, timestamp, config, results,
+           performance (avg, p50, p95, p99, max, min, throughput),
+           resources (memory before/after, CPU time, heap max),
+           errors, reportFile (مسار ملف JSON)
+         }
+         يحفظ في: stress-test-reports/stress_test_YYYYMMDD_HHMMSS.json
+
+  GET    /api/stress-test/quick
+         الوصف: اختبار ضغط سريع (50 مستخدم)
+         Return: 200 + نفس هيكل /run
+
+
+==================================================
+  NFR10: قياس الأداء (Benchmarking)
+  Controller: BenchmarkDemoController
+  Base URL:   /api/benchmark
+==================================================
+
+  GET    /api/benchmark/metrics
+         الوصف: تقرير شامل عن كل المقاييس (AOP-PERF)
+         Return: 200 + {
+           totalMethodsTracked, totalInvocations, methods[],
+           top10Bottlenecks
+         }
+         كل method يحتوي على: calls, avgMs, minMs, maxMs, p95Ms, p99Ms, successes, failures
+
+  GET    /api/benchmark/metrics/{methodName}
+         الوصف: إحصائيات طريقة معينة (اسم قصير مثل getProductById)
+         Return: 200 + { method, calls, avgMs, minMs, maxMs, p95Ms, p99Ms }
+
+  POST   /api/benchmark/metrics/reset
+         الوصف: إعادة ضبط كل المقاييس
+         Return: 200 + { status: "reset" }
+
+  GET    /api/benchmark/cache-comparison?productId=&iterations=
+         الوصف: مقارنة زمن قراءة منتج قبل/بعد Redis Cache
+         Params: productId (1), iterations (50)
+         Return: 200 + {
+           operation, iterations, directDB, redisCache, improvement
+         }
+
+  GET    /api/benchmark/stock-update-comparison?productId=&iterations=
+         الوصف: مقارنة زمن تحديث المخزون قبل/بعد Optimistic Locking
+         Params: productId (1), iterations (30)
+         Return: 200 + { operation, iterations, baseline, optimized }
+
+  GET    /api/benchmark/full?productId=
+         الوصف: قياس شامل لكل العمليات
+         Return: 200 + { timestamp, productId, readBenchmark, writeBenchmark }
+
+
+==================================================
+  Cache Demo (تخزين مؤقت)
+  Controller: CacheDemoController
+  Base URL:   /api/demo/cache
+==================================================
+
+  GET    /api/demo/cache/product/{id}
+         الوصف: مقارنة زمن الاستجابة (Cache Hit vs Miss)
+         Return: 200 + { source: "REDIS_HIT"|"DATABASE", product, responseTimeMs }
+
+  DELETE /api/demo/cache/product/{id}
+         الوصف: مسح كاش منتج معين
+         Return: 204
+
+
+==================================================
+  ملخص Endpoints حسب العدد
+==================================================
+
+  FR1 Users:           2 endpoint
+  FR2 Products:        4 endpoints
+  FR3 Cart:            3 endpoints
+  FR4 Orders:          3 endpoints
+  NFR1 Race Cond:      2 endpoints
+  NFR2 Resources:      5 endpoints
+  NFR3 Async:          4 endpoints
+  NFR4 Batch:          6 endpoints
+  NFR5 Load Balance:   3 endpoints (نفس NFR2)
+  NFR6 Cache + Locks:  5 endpoints
+  NFR9 Stress Test:    2 endpoints
+  NFR10 Benchmarking:  6 endpoints
+  Cache Demo:          2 endpoints
+  -----------------------------------
+  المجموع:             ~47 endpoint
+
+
+==================================================
+  HTTP Status Codes المستخدمة
+==================================================
+
+  200 OK                 - عملية ناجحة
+  204 No Content         - عملية ناجحة بدون محتوى (DELETE)
+  400 Bad Request        - طلب غير صالح (من DTO Validation)
+  404 Not Found          - المورد غير موجود
+  429 Too Many Requests  - Rate Limit تم تجاوزه
+  500 Internal Error     - خطأ في الخادم (Runtime Exception)
+  503 Service Unavailable - Circuit Breaker مفتوح
+
+
+==================================================
+  الرؤوس المهمة (Headers)
+==================================================
+
+  Content-Type: application/json    (مطلوب لكل POST/PUT)
+  Accept: application/json          (افتراضي)
+  X-Forwarded-For                   (للـRate Limiting بـ IP)
+
+
+==================================================
+  أدوات الاختبار الموصى بها
+==================================================
+
+  1. Swagger UI:     http://localhost:8080/swagger-ui.html
+  2. Postman:         استيراد endpoints من Swagger
+  3. curl:            الأمثلة في instruction.txt
+  4. IntelliJ HTTP:   .http files (نماذج في المشروع)
+
+
+================================================================
+  نهاية الملف
+  Version: 2.0
+  Last Updated: 2026-06-15
+================================================================

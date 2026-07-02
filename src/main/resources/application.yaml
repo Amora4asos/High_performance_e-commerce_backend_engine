@@ -1,6 +1,12 @@
 server:
   port: 8080
 
+app:
+  cache:
+    products-ttl-minutes: 30
+    popular-products-ttl-minutes: 15
+    popular-product-ids: "1,2"
+
 spring:
   cache:
     type: redis

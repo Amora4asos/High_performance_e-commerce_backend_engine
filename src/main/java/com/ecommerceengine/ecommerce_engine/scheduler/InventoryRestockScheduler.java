@@ -39,6 +39,7 @@ public class InventoryRestockScheduler {
             product.setStockQuantity(newStock);
             productRepository.save(product);
             productService.clearProductCache(product.getId());
+            productService.clearPopularProductsCache();
             log.info("[Batch Job] تم إعادة شحن المنتج {} من {} إلى {}", product.getName(), oldStock, newStock);
         }
 

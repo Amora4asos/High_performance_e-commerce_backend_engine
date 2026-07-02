@@ -18,11 +18,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 
-/**
- * خدمة الفواتير غير المتزامنة (Async Invoice Service).
- * يُنشأ الفاتورة خارج المسار الرئيسي للطلب عبر RabbitMQ Listener.
- * جزء أساسي من NFR3: Asynchronous Queues.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -32,12 +27,9 @@ public class AsyncInvoiceService {
     private final OrderRepository orderRepository;
     private final AuditLogService auditLogService;
 
-    private static final BigDecimal TAX_RATE = new BigDecimal("0.15"); // 15% ضريبة
+    private static final BigDecimal TAX_RATE = new BigDecimal("0.15"); 
 
-    /**
-     * Listener على RabbitMQ Queue لإنشاء الفاتورة بشكل غير متزامن.
-     * هذا الـListener يعمل في Thread منفصل تماماً عن Thread الطلب الأصلي.
-     */
+
     @RabbitListener(queues = "order.queue")
     @Async
     @Transactional
@@ -59,14 +51,14 @@ public class AsyncInvoiceService {
 
             Order order = orderOpt.get();
 
-            // التحقق إذا كانت الفاتورة موجودة مسبقاً
+
             Optional<Invoice> existingInvoice = invoiceRepository.findByOrderId(orderId);
             if (existingInvoice.isPresent()) {
                 log.info("[ASYNC-INVOICE] الفاتورة موجودة مسبقاً للطلب {}", orderId);
                 return;
             }
 
-            // محاكاة عملية إنشاء الفاتورة (تستغرق وقت)
+
             Thread.sleep(500);
 
             Invoice invoice = generateInvoice(order);
@@ -79,7 +71,7 @@ public class AsyncInvoiceService {
                     "CREATE", "Invoice " + savedInvoice.getInvoiceNumber() + " for Order " + orderId,
                     "system");
 
-            // محاكاة إرسال إشعار البريد الإلكتروني
+
             Thread.sleep(300);
             log.info("[ASYNC-INVOICE] تم إرسال إشعار البريد الإلكتروني للفاتورة {}", savedInvoice.getInvoiceNumber());
 
@@ -104,7 +96,7 @@ public class AsyncInvoiceService {
 
         String invoiceNumber = generateInvoiceNumber(order.getId());
 
-        // بناء محتوى الفاتورة
+
         StringBuilder content = new StringBuilder();
         content.append("=== فاتورة ضريبية ===\n");
         content.append("رقم الفاتورة: ").append(invoiceNumber).append("\n");
@@ -130,7 +122,7 @@ public class AsyncInvoiceService {
         invoice.setTaxAmount(taxAmount);
         invoice.setFinalAmount(finalAmount);
         invoice.setStatus(Invoice.InvoiceStatus.GENERATED);
-        invoice.setPaymentMethod("BALANCE_DEDUCT"); // طريقة الدفع: خصم من الرصيد
+        invoice.setPaymentMethod("BALANCE_DEDUCT"); 
         invoice.setIssuedAt(LocalDateTime.now());
         invoice.setInvoiceContent(content.toString());
 

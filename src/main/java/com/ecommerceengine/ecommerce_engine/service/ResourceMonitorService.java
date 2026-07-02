@@ -10,15 +10,6 @@ import java.lang.management.MemoryUsage;
 import java.lang.management.ThreadMXBean;
 import java.util.concurrent.ThreadPoolExecutor;
 
-/**
- * خدمة مراقبة الموارد (Resource Monitoring).
- * تُسجل إحصائيات استخدام الموارد بشكل دوري:
- * - ذاكرة الهيب (Heap Memory)
- * - حالة الخيوط (Thread Pool)
- * - ضغط النظام (System Load)
- *
- * تُساعد في اكتشاف الاختناقات وإدارة القدرة (Capacity Control).
- */
 @Service
 @Slf4j
 public class ResourceMonitorService {
@@ -29,9 +20,7 @@ public class ResourceMonitorService {
         this.asyncExecutor = taskExecutor.getThreadPoolExecutor();
     }
 
-    /**
-     * مراقبة دورية كل 30 ثانية
-     */
+
     @Scheduled(fixedRate = 30000)
     public void monitorResources() {
         logMemoryUsage();
@@ -86,9 +75,7 @@ public class ResourceMonitorService {
                 threadCount, peakThreadCount, systemLoad < 0 ? "N/A" : String.format("%.2f", systemLoad));
     }
 
-    /**
-     * التحقق مما إذا كان النظام تحت ضغط (Under Stress)
-     */
+
     public boolean isSystemUnderStress() {
         MemoryMXBean memoryMXBean = ManagementFactory.getMemoryMXBean();
         MemoryUsage heap = memoryMXBean.getHeapMemoryUsage();

@@ -9,16 +9,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-/**
- * خدمة موزّع الأحمال (Load Balancer) - نموذج Round-Robin.
- *
- * في بيئة الإنتاج يتم استبدالها بـ:
- * - Nginx / HAProxy (Reverse Proxy)
- * - Spring Cloud Gateway + Eureka (Service Discovery)
- * - Kubernetes Ingress Controller
- *
- * هنا نُظهر المفهوم بتوزيع المهام على "عُقد" افتراضية.
- */
 @Service
 @Slf4j
 public class LoadBalancerService {
@@ -27,16 +17,14 @@ public class LoadBalancerService {
     private final AtomicInteger counter = new AtomicInteger(0);
 
     public LoadBalancerService() {
-        // عقد افتراضية (Virtual Nodes) لمحاكاة البيئة الموزعة
+
         nodes.add("Node-1 (Port 8080)");
         nodes.add("Node-2 (Port 8081)");
         nodes.add("Node-3 (Port 8082)");
         log.info("[LOAD-BALANCER] تم تهيئة {} عُقد: {}", nodes.size(), nodes);
     }
 
-    /**
-     * توزيع مهمة باستخدام Round-Robin
-     */
+
     public String distributeTask(String taskId) {
         if (nodes.isEmpty()) {
             throw new RuntimeException("لا توجد عُقد متاحة");
@@ -49,10 +37,7 @@ public class LoadBalancerService {
         return selectedNode;
     }
 
-    /**
-     * توزيع مهمة ثقيلة باستخدام Weighted Round-Robin
-     * (العقدة الأقوى تستقبل مهام أكثر)
-     */
+
     public String distributeWeighted(String taskId, int nodeWeights[]) {
         if (nodes.isEmpty() || nodeWeights.length != nodes.size()) {
             throw new RuntimeException("إعدادات الـLoad Balancer غير صحيحة");
@@ -79,9 +64,7 @@ public class LoadBalancerService {
         return selectedNode;
     }
 
-    /**
-     * توزيع مهام متعددة بالتوازي على العقد المتاحة
-     */
+
     @Async
     public void distributeBatchTasks(List<String> tasks, Consumer<String> processor) {
         tasks.parallelStream().forEach(task -> {

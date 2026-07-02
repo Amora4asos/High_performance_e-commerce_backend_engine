@@ -7,11 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * إعداد RabbitMQ مع Dead Letter Queue (DLQ).
- * DLQ تستقبل الرسائل التي فشلت بعد عدد محاولات معين،
- * لضمان عدم فقدان البيانات (NFR3).
- */
 @Configuration
 public class RabbitMQConfig {
 
@@ -19,7 +14,7 @@ public class RabbitMQConfig {
     public static final String ORDER_EXCHANGE = "order.exchange";
     public static final String ORDER_ROUTING_KEY = "order.created";
 
-    // Dead Letter Exchange & Queue
+
     public static final String ORDER_DLQ = "order.dlq";
     public static final String ORDER_DLX = "order.dlx";
     public static final String ORDER_DLQ_ROUTING_KEY = "order.failed";
@@ -34,16 +29,13 @@ public class RabbitMQConfig {
         return new DirectExchange(ORDER_DLX);
     }
 
-    /**
-     * الـQueue الرئيسي مع إعدادات Dead Letter.
-     * عند فشل الرسالة 3 مرات، تُرسل تلقائياً إلى DLQ.
-     */
+
     @Bean
     public Queue orderQueue() {
         Map<String, Object> args = new HashMap<>();
         args.put("x-dead-letter-exchange", ORDER_DLX);
         args.put("x-dead-letter-routing-key", ORDER_DLQ_ROUTING_KEY);
-        args.put("x-message-ttl", 300000); // 5 دقائق TTL للرسائل
+        args.put("x-message-ttl", 300000); 
         return new Queue(ORDER_QUEUE, true, false, false, args);
     }
 

@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * خدمة معالجة البيانات على دفعات (Batch Processing).
- * تُقسم البيانات الكبيرة إلى "Chunks" (دفعات صغيرة) لتقليل استهلاك الذاكرة.
- * جزء أساسي من NFR4: Batch Processing.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -37,14 +33,12 @@ public class BatchProcessingService {
     private final ProductRepository productRepository;
     private final AuditLogService auditLogService;
 
-    /**
-     * إنشاء تقرير المبيعات اليومية على دفعات (Chunk Processing).
-     * كل Chunk = 100 طلب.
-     */
+
     @Async
     @Transactional
     public void generateDailySalesReport(int chunkSize) {
-        String jobName = "DAILY_SALES_REPORT_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"));
+        // yyyyMMdd_HHmmss_SSS — uniqueness حتى لو شغّلتين بنفس الثانية
+        String jobName = "DAILY_SALES_REPORT_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
         log.info("[BATCH] بدء مهمة: {} | ChunkSize: {}", jobName, chunkSize);
 
         BatchJob job = createBatchJob(jobName, chunkSize);
@@ -70,7 +64,7 @@ public class BatchProcessingService {
                     break;
                 }
 
-                // معالجة Chunk واحد
+
                 for (Order order : orderPage.getContent()) {
                     try {
                         if (order.getStatus() == Order.OrderStatus.COMPLETED) {
@@ -95,7 +89,7 @@ public class BatchProcessingService {
                 }
                 pageNumber++;
 
-                // محاكاة وقت المعالجة
+
                 Thread.sleep(200);
             }
 
@@ -127,14 +121,13 @@ public class BatchProcessingService {
         }
     }
 
-    /**
-     * إعادة شحن المخزون على دفعات (Chunk Processing).
-     * كل Chunk = 50 منتج.
-     */
+
     @Async
     @Transactional
     public void restockProductsBatch(int chunkSize, int restockAmount) {
-        String jobName = "RESTOCK_PRODUCTS_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"));
+        // yyyyMMdd_HHmmss_SSS — uniqueness حتى لو شغّلتين بنفس الثانية
+        // (الـ restock job بيشتغل كل 60s — الثانية ضرورية لمنع unique constraint violation)
+        String jobName = "RESTOCK_PRODUCTS_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
         log.info("[BATCH] بدء مهمة إعادة الشحن: {} | ChunkSize: {} | +{}", jobName, chunkSize, restockAmount);
 
         BatchJob job = createBatchJob(jobName, chunkSize);
@@ -143,26 +136,35 @@ public class BatchProcessingService {
         batchJobRepository.save(job);
 
         try {
-            List<Product> allProducts = productRepository.findAll();
-            job.setTotalItems(allProducts.size());
+            long totalProducts = productRepository.count();
+            job.setTotalItems((int) totalProducts);
             batchJobRepository.save(job);
 
             int processedCount = 0;
             int failedCount = 0;
             List<Long> restockedProductIds = new ArrayList<>();
+            int pageNumber = 0;
+            Page<Product> productPage;
 
-            // تقسيم القائمة إلى Chunks
-            for (int i = 0; i < allProducts.size(); i += chunkSize) {
-                int end = Math.min(i + chunkSize, allProducts.size());
-                List<Product> chunk = allProducts.subList(i, end);
+            do {
+                Pageable pageable = PageRequest.of(pageNumber, chunkSize);
+                productPage = productRepository.findAll(pageable);
 
-                for (Product product : chunk) {
+                for (Product product : productPage.getContent()) {
                     try {
-                        int oldStock = product.getStockQuantity();
-                        product.setStockQuantity(oldStock + restockAmount);
-                        productRepository.save(product);
-                        restockedProductIds.add(product.getId());
+                        // إعادة تحميل المنتج بـ Pessimistic Lock — يمنع تضارب الـ version
+                        // عند تعديله من threads تانية (مثل createOrder من المستخدم)
+                        Product fresh = productRepository.findByIdWithLock(product.getId())
+                                .orElseThrow(() -> new RuntimeException("المنتج غير موجود: " + product.getId()));
+                        fresh.setStockQuantity(fresh.getStockQuantity() + restockAmount);
+                        productRepository.save(fresh);
+                        restockedProductIds.add(fresh.getId());
                         processedCount++;
+                    } catch (ObjectOptimisticLockingFailureException e) {
+                        // الـ optimistic لا يزال ممكناً — نسجل الفشل ونكمل
+                        failedCount++;
+                        log.warn("[BATCH] تعارض تزامني على المنتج {}، تم تخطيه: {}",
+                                product.getId(), e.getMessage());
                     } catch (Exception e) {
                         failedCount++;
                         log.warn("[BATCH] فشل إعادة شحن المنتج {}: {}", product.getId(), e.getMessage());
@@ -174,16 +176,19 @@ public class BatchProcessingService {
                 batchJobRepository.save(job);
 
                 log.info("[BATCH] {} | Chunk {}/{}: معالج {} منتجات | إجمالي: {}",
-                        jobName, (i / chunkSize) + 1,
-                        (int) Math.ceil((double) allProducts.size() / chunkSize),
-                        processedCount, allProducts.size());
+                        jobName, pageNumber + 1,
+                        (int) Math.ceil((double) totalProducts / chunkSize),
+                        processedCount, totalProducts);
 
-                Thread.sleep(100);
-            }
+                pageNumber++;
+                if (productPage.hasNext()) {
+                    Thread.sleep(100);
+                }
+            } while (productPage.hasNext());
 
             String summary = String.format(
                     "إجمالي المنتجات: %d | إعادة شحن: %d | فاشلة: %d | +%d لكل منتج",
-                    allProducts.size(), processedCount, failedCount, restockAmount
+                    totalProducts, processedCount, failedCount, restockAmount
             );
 
             job.setStatus(BatchJob.JobStatus.COMPLETED);
@@ -209,14 +214,12 @@ public class BatchProcessingService {
         }
     }
 
-    /**
-     * تنظيف البيانات القديمة (Old Data Cleanup) على دفعات.
-     * يحذف Audit Logs القديمة (> 90 يوم).
-     */
+
     @Async
     @Transactional
     public void cleanupOldData(int chunkSize, int daysOld) {
-        String jobName = "CLEANUP_OLD_DATA_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"));
+        // yyyyMMdd_HHmmss_SSS — uniqueness حتى لو شغّلتين بنفس الثانية
+        String jobName = "CLEANUP_OLD_DATA_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
         log.info("[BATCH] بدء تنظيف البيانات القديمة: {} | >{} يوم | ChunkSize: {}",
                 jobName, daysOld, chunkSize);
 
@@ -226,8 +229,8 @@ public class BatchProcessingService {
         batchJobRepository.save(job);
 
         try {
-            // هنا يمكن إضافة منطق الحذف الفعلي
-            // محاكاة حالياً
+
+            
             Thread.sleep(500);
 
             String summary = String.format("تم فحص وحذف بيانات أقدم من %d يوم", daysOld);

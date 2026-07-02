@@ -56,13 +56,7 @@ public class RaceConditionDemoController {
 
             executor.submit(() -> {
                 try {
-                    if (usePessimisticLock) {
-                        // إذا كان Pessimistic - نستخدم checkout من cart أو ننشئ طريقة أخرى
-                        // للتبسيط نستخدم createOrder (يعمل مع Optimistic Locking + Retry)
-                        orderService.createOrder(userId, productId, quantityPerUser);
-                    } else {
-                        orderService.createOrder(userId, productId, quantityPerUser);
-                    }
+                    orderService.createOrder(userId, productId, quantityPerUser, usePessimisticLock);
                     successCount.incrementAndGet();
                 } catch (Exception e) {
                     failureCount.incrementAndGet();

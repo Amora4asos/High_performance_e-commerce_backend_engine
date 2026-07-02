@@ -10,16 +10,6 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * AOP Aspect لتطبيق Circuit Breaker Pattern.
- * يحمي النظام من الانهيار المتسلسل (Cascading Failure)
- * عند فشل خدمة خارجية (مثل RabbitMQ أو Payment Gateway).
- *
- * الحالات:
- * - CLOSED: الوضع الطبيعي، جميع الطلبات تمر
- * - OPEN: الدائرة مفتوحة، الطلبات تُرفض فوراً
- * - HALF_OPEN: اختبار إعادة الاتصال بعد فترة recovery
- */
 @Aspect
 @Component
 @Slf4j

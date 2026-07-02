@@ -23,11 +23,14 @@ public class OrderController {
     public ResponseEntity<?> createOrder(
             @RequestParam Long userId,
             @RequestParam Long productId,
-            @RequestParam Integer quantity) {
+            @RequestParam Integer quantity,
+            @RequestParam(defaultValue = "false") boolean usePessimisticLock) {
 
         try {
-            Order order = orderService.createOrder(userId, productId, quantity);
-            return ResponseEntity.ok("تم إنشاء الطلب بنجاح! رقم الطلب: " + order.getId() + " | المبلغ: " + order.getTotalAmount());
+            Order order = orderService.createOrder(userId, productId, quantity, usePessimisticLock);
+            return ResponseEntity.ok("تم إنشاء الطلب بنجاح! رقم الطلب: " + order.getId()
+                    + " | المبلغ: " + order.getTotalAmount()
+                    + " | Locking: " + (usePessimisticLock ? "Pessimistic" : "Optimistic"));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }

@@ -24,5 +24,5 @@ public class OrderItem extends BaseEntity {
     private Product product;
 
     private Integer quantity;
-    private BigDecimal priceAtPurchase; // سعر المنتج وقت الشراء
+    private BigDecimal priceAtPurchase; 
 }
